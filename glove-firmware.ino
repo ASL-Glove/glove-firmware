@@ -166,20 +166,67 @@ void dataCollectionLoop() {
     // If we fell far behind (e.g. Serial blocked), resync instead of bursting.
     if ((long)(micros() - nextSampleUs) > (long)PERIOD_US) nextSampleUs = micros() + PERIOD_US;
 
+    unsigned long now = millis();
     if (IMU.accelerationAvailable()) IMU.readAcceleration(ax, ay, az);
     if (IMU.gyroscopeAvailable())    IMU.readGyroscope(gx, gy, gz);
 
-    Serial.print(millis());
+    // Build the whole CSV line in memory, then send it with ONE Serial.write.
+    // (~30 separate Serial.print calls per line limited the stream to ~33 Hz
+    // over the Nano's USB serial; one write per line keeps up with 50 Hz.)
+    char line[160];
+    int n = 0;
+    n = appendUInt(line, n, now);
     for (int i = 0; i < ANALOG_INPUT_NUM; i++) {
-        Serial.print(','); Serial.print(analogRead(ANALOG_PINS[i]));
+        line[n++] = ',';
+        n = appendUInt(line, n, analogRead(ANALOG_PINS[i]));
     }
     for (int i = 0; i < DIGITAL_INPUT_NUM; i++) {
-        Serial.print(','); Serial.print(digitalRead(DIGITAL_PINS[i]) == LOW ? 1 : 0);
+        line[n++] = ',';
+        line[n++] = (digitalRead(DIGITAL_PINS[i]) == LOW) ? '1' : '0';
     }
-    Serial.print(','); Serial.print(ax, 3);
-    Serial.print(','); Serial.print(ay, 3);
-    Serial.print(','); Serial.print(az, 3);
-    Serial.print(','); Serial.print(gx, 2);
-    Serial.print(','); Serial.print(gy, 2);
-    Serial.print(','); Serial.println(gz, 2);
+    line[n++] = ','; n = appendFixed(line, n, ax, 3);
+    line[n++] = ','; n = appendFixed(line, n, ay, 3);
+    line[n++] = ','; n = appendFixed(line, n, az, 3);
+    line[n++] = ','; n = appendFixed(line, n, gx, 2);
+    line[n++] = ','; n = appendFixed(line, n, gy, 2);
+    line[n++] = ','; n = appendFixed(line, n, gz, 2);
+    line[n++] = '\n';
+    Serial.write((const uint8_t *)line, n);
+
+    // Every 5 s, report the rate actually achieved (collect.py ignores '#' lines).
+    static unsigned long rateStartMs = now;
+    static unsigned int rateCount = 0;
+    rateCount++;
+    if (now - rateStartMs >= 5000) {
+        Serial.print("# actual rate: ");
+        Serial.print(rateCount * 1000.0f / (now - rateStartMs), 1);
+        Serial.println(" Hz");
+        rateStartMs = now;
+        rateCount = 0;
+    }
+}
+
+// Append an unsigned integer as decimal text at buf[n]; returns the new length.
+int appendUInt(char *buf, int n, unsigned long v) {
+    char tmp[12];
+    int k = 0;
+    do { tmp[k++] = '0' + (v % 10); v /= 10; } while (v > 0);
+    while (k > 0) buf[n++] = tmp[--k];
+    return n;
+}
+
+// Append a float with a fixed number of decimals (e.g. -0.982) at buf[n].
+// Done by hand because printf("%f") isn't reliably supported on this core.
+int appendFixed(char *buf, int n, float v, int decimals) {
+    unsigned long scale = 1;
+    for (int i = 0; i < decimals; i++) scale *= 10;
+    if (v < 0) { buf[n++] = '-'; v = -v; }
+    unsigned long scaled = (unsigned long)(v * scale + 0.5f);   // round
+    n = appendUInt(buf, n, scaled / scale);
+    buf[n++] = '.';
+    unsigned long frac = scaled % scale;
+    for (unsigned long d = scale / 10; d > 0; d /= 10) {        // keep leading zeros
+        buf[n++] = '0' + (frac / d) % 10;
+    }
+    return n;
 }
