@@ -74,7 +74,7 @@ void loop() {
     return;
 #endif
 
-    SensorFrame frame;
+    SensorFrame frame{};
     readSensors(frame);
 
     // Stub classifier (replace with TFLite model inference later)
@@ -83,9 +83,7 @@ void loop() {
     // Send over BLE if a central is connected and the letter changed
     BLEDevice central = BLE.central();
     if (central && central.connected()) {
-        if (letterChar.value() != (uint8_t)predictedLetter) {
-            letterChar.writeValue((uint8_t)predictedLetter);
-        }
+        letterChar.writeValue((uint8_t)predictedLetter);
     }
 
     // Print raw normalized inputs and predicted letter to Serial Monitor
