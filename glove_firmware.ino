@@ -77,14 +77,21 @@ void loop() {
     SensorFrame frame{};
     readSensors(frame);
 
-    // Stub classifier (replace with TFLite model inference later)
+    // Send over BLE if a central is connected and the letter changed
+    // One write per letter event: a new sign, or the same sign repeated after neutral.
+    static char lastPredicted = 0;          // 0 = neutral
     char predictedLetter = stubInferenceEngine(frame);
 
-    // Send over BLE if a central is connected and the letter changed
     BLEDevice central = BLE.central();
     if (central && central.connected()) {
-        letterChar.writeValue((uint8_t)predictedLetter);
+        if (predictedLetter != lastPredicted) {
+            lastPredicted = predictedLetter;
+            if (predictedLetter != 0) {
+                letterChar.writeValue((uint8_t)predictedLetter);   // neutral is never transmitted
+            }
+        }
     }
+
 
     // Print raw normalized inputs and predicted letter to Serial Monitor
     printFrameAndPrediction(frame, predictedLetter);
@@ -123,7 +130,7 @@ char stubInferenceEngine(const SensorFrame &frame) {
     } else if (frame.analogNormalized[1] > 0.7f) {
         return 'C';
     }
-    return 'D';
+    return '0';
 }
 
 // Format output for Serial Monitor inspection
