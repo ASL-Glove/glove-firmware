@@ -1,14 +1,15 @@
 // glove_inference.cpp: the on-glove letter pipeline.
 //
 //   every 20 ms (50 Hz):  read sensors -> 16 features -> ring buffer of the last WINDOW_FRAMES
-//   on a COMMIT:          run the model on the buffer -> best letter -> send over BLE
+//   on a COMMIT:          run the model on the buffer -> best letter -> returned to
+//                         glove_firmware.ino, which sends it to the phone over BLE
 //
 // A commit is how the signer says "read this letter now". Today it is:
 //   - a push button between pin COMMIT_BUTTON_PIN and GND (press = commit), or
 //   - the key 'b' sent over USB serial (handy for testing at the laptop).
 // The planned push gesture will be a third way to commit, added here later.
-// Double letters = commit twice. Each commit sends one ASCII byte, exactly like before,
-// so the app needs no changes.
+// Double letters = commit twice. Each commit returns one letter, sent as one ASCII byte
+// exactly like before, so the app needs no changes.
 //
 // Serial commands (Serial Monitor at 115200, or any terminal):
 //   b = commit the current letter     c = recalibrate (open hand, then fist)
@@ -52,9 +53,6 @@ static const bool IGNORE_PAD[NUM_DIGITAL] = {false, true, false, false, false};
 static const int ANALOG_PINS[NUM_ANALOG] = {A0, A1, A2, A3, A6};
 static const int DIGITAL_PINS[NUM_DIGITAL] = {2, 3, 4, 5, 6};
 static const char *FINGER_NAMES[NUM_ANALOG] = {"thumb", "index", "middle", "ring", "pinky"};
-
-// The BLE letter characteristic lives in glove_firmware.ino.
-extern BLEByteCharacteristic letterChar;
 
 static bool modelReady = false;
 
@@ -128,12 +126,6 @@ static int bestClass(const float probs[NUM_CLASSES], bool skipNone, int exclude 
     return best;
 }
 
-static void sendLetter(char c) {
-    // Every write notifies the phone, even if it's the same letter as last time,
-    // so a double letter (two commits) arrives as two letters.
-    if (BLE.connected()) letterChar.writeValue((uint8_t)c);
-}
-
 // --------------------------------------------------------------------------
 // Calibration: 3 s open hand + 3 s fist, then per-finger 2nd/98th percentiles,
 // the same as asl-ml/collect.py + preprocess.calib_from_frames().
@@ -193,31 +185,32 @@ static void calibrate() {
 }
 
 // --------------------------------------------------------------------------
-// Send the highest-probability LETTER from probs (a commit means a letter was meant, so
+// Pick the highest-probability LETTER from probs (a commit means a letter was meant, so
 // 'none' is skipped), and print it with the runner-up so mistakes are easy to diagnose.
-static void sendBestLetter(const float probs[NUM_CLASSES]) {
+static char pickLetter(const float probs[NUM_CLASSES]) {
     int best = bestClass(probs, true);
     int second = bestClass(probs, true, best);
     char letter = CLASS_LABELS[best];
-    sendLetter(letter);
-    Serial.print(">> SENT "); Serial.print(letter);
+    Serial.print(">> COMMIT "); Serial.print(letter);
     Serial.print("  ("); Serial.print(probs[best] * 100, 0); Serial.print("%");
     Serial.print(", next: "); Serial.print(CLASS_LABELS[second]);
     Serial.print(" "); Serial.print(probs[second] * 100, 0); Serial.print("%)");
     if (probs[best] < CONFIDENCE_THRESHOLD) Serial.print("  low confidence");
-    Serial.println(BLE.connected() ? "" : "  [no phone connected]");
+    Serial.println();
+    return letter;
 }
 
-// Commit from serial 'b': read the window ending now.
-static void commitLetter() {
+// Commit from serial 'b': read the window ending now. Returns 0 if not possible yet.
+static char commitLetter() {
     float probs[NUM_CLASSES];
-    if (predictNow(probs)) sendBestLetter(probs);
-    else Serial.println("(commit ignored: still filling the first window)");
+    if (predictNow(probs)) return pickLetter(probs);
+    Serial.println("(commit ignored: still filling the first window)");
+    return 0;
 }
 
-// Optional automatic mode: send a letter once the model agrees AGREEMENT_WINDOWS times in a
-// row above the threshold (same rule as asl-ml/evaluate_words.py decode()).
-static void autoCommitStep(const float probs[NUM_CLASSES]) {
+// Optional automatic mode: return a letter once the model agrees AGREEMENT_WINDOWS times in a
+// row above the threshold (same rule as asl-ml/evaluate_words.py decode()); otherwise 0.
+static char autoCommitStep(const float probs[NUM_CLASSES]) {
     static int candidate = 0, streak = 0, stable = 0;
     int best = bestClass(probs, false);
     int label = probs[best] >= CONFIDENCE_THRESHOLD ? best : 0;  // 0 = none
@@ -226,15 +219,14 @@ static void autoCommitStep(const float probs[NUM_CLASSES]) {
     if (streak >= AGREEMENT_WINDOWS && label != stable) {
         stable = label;
         if (stable != 0) {
-            sendLetter(CLASS_LABELS[stable]);
-            Serial.print(">> AUTO-SENT "); Serial.println(CLASS_LABELS[stable]);
+            Serial.print(">> AUTO-COMMIT "); Serial.println(CLASS_LABELS[stable]);
+            return CLASS_LABELS[stable];
         }
     }
+    return 0;
 }
 
 // --------------------------------------------------------------------------
-bool inferenceAvailable() { return true; }
-
 void inferenceSetup() {
     analogReadResolution(ADC_BITS);  // 12-bit, like the training data
     pinMode(LEDR, OUTPUT); pinMode(LEDG, OUTPUT); pinMode(LEDB, OUTPUT);
@@ -272,8 +264,9 @@ void inferenceSetup() {
 #endif
 }
 
-void inferenceLoop() {
+char inferenceEngine() {
     BLE.poll();
+    char letter = 0;  // the committed letter to return this call, if any
 
     // ---- serial commands ----
     bool commitRequested = false;
@@ -300,7 +293,7 @@ void inferenceLoop() {
             longHandled = false;
             havePressReading = predictNow(pressProbs);
         } else if (!longHandled) {                // released after a short press
-            if (havePressReading) sendBestLetter(pressProbs);
+            if (havePressReading) letter = pickLetter(pressProbs);
         }
     }
     if (stableState == LOW && !longHandled && millis() - pressMs >= LONG_PRESS_MS) {
@@ -309,12 +302,12 @@ void inferenceLoop() {
     }
 #endif
 
-    if (commitRequested) commitLetter();
+    if (commitRequested) letter = commitLetter();
 
     // ---- fixed-rate sampling (same scheduling as data-collection mode) ----
     static const unsigned long PERIOD_US = 1000000UL / SAMPLE_RATE_HZ;
     static unsigned long nextSampleUs = micros();
-    if ((long)(micros() - nextSampleUs) < 0) return;  // not time yet
+    if ((long)(micros() - nextSampleUs) < 0) return letter;  // not time yet
     nextSampleUs += PERIOD_US;
     if ((long)(micros() - nextSampleUs) > (long)PERIOD_US) nextSampleUs = micros() + PERIOD_US;
 
@@ -331,7 +324,8 @@ void inferenceLoop() {
         float probs[NUM_CLASSES];
         if (predictNow(probs)) {
 #if AUTO_COMMIT
-            autoCommitStep(probs);
+            char autoLetter = autoCommitStep(probs);
+            if (autoLetter) letter = autoLetter;
 #endif
 #if STATUS_PRINTS_PER_S > 0
             static unsigned long lastStatusMs = 0;
@@ -358,12 +352,14 @@ void inferenceLoop() {
         rateStartMs = millis();
         rateCount = 0;
     }
+    return letter;
 }
 
-#else  // no model_data.h in this folder: keep the old stub behaviour
+#else  // no model_data.h in this folder
 
-bool inferenceAvailable() { return false; }
-void inferenceSetup() {}
-void inferenceLoop() {}
+void inferenceSetup() {
+    Serial.println("No letter model: copy model_data.h + preprocess_config.h from asl-ml/export.py.");
+}
+char inferenceEngine() { return 0; }
 
 #endif

@@ -8,13 +8,13 @@ and sends each committed letter to the phone app over Bluetooth LE.
 
 | File | What it is |
 |---|---|
-| `glove_firmware.ino` | Setup, BLE, data-collection mode, and the old stub classifier |
-| `glove_inference.cpp/.h` | On-glove pipeline: 50 Hz sampling, calibration, commit button, sending letters |
+| `glove_firmware.ino` | Setup, BLE, main loop (`inferenceEngine()` → send letter), data-collection mode |
+| `glove_inference.cpp/.h` | `inferenceEngine()`: 50 Hz sampling, calibration, commit button; returns the committed letter |
 | `glove_model.cpp/.h` | TensorFlow Lite Micro wrapper |
 | `glove_features.h` | Feature math; must match `asl-ml/preprocess.py` |
 | `model_data.h`, `preprocess_config.h` | **Generated** by `asl-ml/export.py`. Don't edit by hand |
 
-Without `model_data.h` the firmware falls back to the stub classifier.
+Without `model_data.h` the firmware still builds but never sends a letter.
 
 ## Build and upload
 
@@ -25,12 +25,13 @@ Needs `arduino-cli` with core `arduino:mbed_nano` and the libraries `ArduinoBLE`
 arduino-cli lib install ArduinoBLE Arduino_BMI270_BMM150 Chirale_TensorFLowLite
 ```
 
-Arduino requires the folder name to match the sketch name (`glove_firmware`). If your
-clone is named `glove-firmware`, build from a copy:
+Arduino requires the folder name to match the sketch name, so clone into `glove_firmware`:
 
 ```bash
-D=$(mktemp -d)/glove_firmware && mkdir -p "$D" && cp glove_firmware.ino *.h *.cpp "$D"/
-arduino-cli compile --upload -b arduino:mbed_nano:nano33ble -p /dev/cu.usbmodem101 "$D"
+git clone https://github.com/ASL-Glove/glove-firmware.git glove_firmware
+cd glove_firmware
+make build
+make upload PORT=/dev/cu.usbmodem101     # Linux default in the Makefile is /dev/ttyACM0
 ```
 
 (Port: `ls /dev/cu.usbmodem*` on a Mac. If the upload fails, double-tap reset and retry.)
