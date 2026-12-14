@@ -74,9 +74,9 @@ void loop() {
 #endif
 
     // Ask the letter model for a letter. inferenceEngine() reads the sensors at 50 Hz on
-    // its own clock and returns a letter only when the signer COMMITS one (commit button
-    // or 'b' over serial); the rest of the time it returns 0. (This replaces the old
-    // stubInferenceEngine() placeholder.)
+    // its own clock and returns a letter when one is committed: automatically once the
+    // model is confident about a held sign (AUTO_COMMIT), or by the commit button / 'b'
+    // over serial. The rest of the time it returns 0. (Replaces stubInferenceEngine().)
     char predictedLetter = inferenceEngine();
     if (predictedLetter != 0) {
         sendLetterOverBle(predictedLetter);

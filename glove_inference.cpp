@@ -4,10 +4,15 @@
 //   on a COMMIT:          run the model on the buffer -> best letter -> returned to
 //                         glove_firmware.ino, which sends it to the phone over BLE
 //
-// A commit is how the signer says "read this letter now". Today it is:
+// A letter is committed (returned, and sent to the app) in any of these ways:
+//   - AUTOMATICALLY (AUTO_COMMIT 1, the default): once the model is confident about the same
+//     letter for AGREEMENT_WINDOWS predictions in a row (~0.6 s). No button needed, so
+//     signing a letter is enough for it to appear on the phone. Less accurate, and it can't
+//     do double letters (the same letter twice needs a relaxed hand in between).
 //   - a push button between pin COMMIT_BUTTON_PIN and GND (press = commit), or
 //   - the key 'b' sent over USB serial (handy for testing at the laptop).
-// The planned push gesture will be a third way to commit, added here later.
+// In testing, committing with a button was far more accurate than automatic (7% vs ~50%
+// letter error on recorded words). The planned push gesture will replace the button.
 // Double letters = commit twice. Each commit returns one letter, sent as one ASCII byte
 // exactly like before, so the app needs no changes.
 //
@@ -36,9 +41,9 @@
 // 0 = use the fixed CALIB_MIN/CALIB_MAX baked in by export.py --calib.
 #define STARTUP_CALIBRATION 1
 
-// 1 = ALSO send letters automatically when the model is confident and stable, without a
-// commit (the old approach; it missed most letters in testing and can't do double letters).
-#define AUTO_COMMIT 0
+// 1 = send letters automatically when the model is confident and stable (no button needed).
+// 0 = only the button / 'b' commit letters (more accurate; use once a button is wired).
+#define AUTO_COMMIT 1
 
 // Pads to treat as never touching. d3's wire was broken during the s8/s9 recordings, so
 // the model learned "d3 = 0" from the new glove; keep it 0 even after the repair.

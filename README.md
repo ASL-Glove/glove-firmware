@@ -41,11 +41,14 @@ make upload PORT=/dev/cu.usbmodem101     # Linux default in the Makefile is /dev
 1. **Power on and calibrate.** The RGB LED shows **blue** (get ready), then **green**
    (hold your hand OPEN, 3 s), then **red** (make a FIST, 3 s). Two green blinks = OK;
    three red blinks = a finger barely moved, so the old calibration is kept.
-2. **Spell.** Form a letter, then **commit** it:
+2. **Spell.** Hold a letter for about a second: once the model is confident, the letter
+   is sent to the app automatically (`AUTO_COMMIT 1`, the default). Relax your hand
+   between two identical letters, or commit manually:
    - press the button wired between **D7 and GND**, or
    - send `b` over USB serial (Serial Monitor at 115200).
 
-   Double letter = commit twice. J and Z: commit right after the movement.
+   With a button, double letter = commit twice, and J/Z: commit right after the movement.
+   Committing manually is much more accurate; set `AUTO_COMMIT 0` once a button is wired.
 3. **Recalibrate** any time: hold the button 2 s, or send `c`.
 
 The serial output shows each sent letter with its confidence and the runner-up,
