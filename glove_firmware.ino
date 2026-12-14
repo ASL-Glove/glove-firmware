@@ -1,11 +1,16 @@
 #include <Arduino_BMI270_BMM150.h>
 #include <ArduinoBLE.h>
 
+// On-glove letter model (glove_inference.cpp). Active when model_data.h from
+// asl-ml/export.py is in this folder; otherwise the stub classifier below is used.
+#include "glove_inference.h"
+
 #define ANALOG_INPUT_NUM 5
 #define DIGITAL_INPUT_NUM 5
 
 // ---- Data collection mode (for ML training) ----
-// 0 = normal glove behaviour (stub classifier + BLE + human-readable Serial at 5 Hz)
+// 0 = normal glove behaviour: the letter model + BLE (see glove_inference.cpp),
+//     or the stub classifier at 5 Hz if no model has been exported into this folder
 // 1 = stream raw sensor CSV over Serial at a fixed 50 Hz for asl-ml/collect.py
 //     Columns: t_ms,a0,a1,a2,a3,a6,d2,d3,d4,d5,d6,ax,ay,az,gx,gy,gz
 //     (must match asl-ml/config.yaml; lines starting with '#' are ignored by collect.py)
@@ -65,6 +70,8 @@ void setup() {
 #if DATA_COLLECTION_MODE
     analogReadResolution(12);  // raw 0..4095 for training data
     Serial.println("# DATA_COLLECTION_MODE: t_ms,a0,a1,a2,a3,a6,d2,d3,d4,d5,d6,ax,ay,az,gx,gy,gz");
+#else
+    if (inferenceAvailable()) inferenceSetup();  // load the model, calibrate
 #endif
 }
 
@@ -73,6 +80,12 @@ void loop() {
     dataCollectionLoop();
     return;
 #endif
+
+    // Real letter model: sample at 50 Hz, send a letter over BLE on each commit.
+    if (inferenceAvailable()) {
+        inferenceLoop();
+        return;
+    }
 
     SensorFrame frame{};
     readSensors(frame);
