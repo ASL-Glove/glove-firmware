@@ -6,9 +6,10 @@
 //
 // A letter is committed (returned, and sent to the app) in any of these ways:
 //   - AUTOMATICALLY (AUTO_COMMIT 1, the default): once the model is confident about the same
-//     letter for AGREEMENT_WINDOWS predictions in a row (~0.6 s). No button needed, so
-//     signing a letter is enough for it to appear on the phone. Less accurate, and it can't
-//     do double letters (the same letter twice needs a relaxed hand in between).
+//     letter for AGREEMENT_WINDOWS predictions in a row (see preprocess_config.h). No
+//     button needed, so signing a letter is enough for it to appear on the phone. Less
+//     accurate, and it can't do double letters (the same letter twice needs a relaxed
+//     hand in between).
 //   - a push button between pin COMMIT_BUTTON_PIN and GND (press = commit), or
 //   - the key 'b' sent over USB serial (handy for testing at the laptop).
 // In testing, committing with a button was far more accurate than automatic (7% vs ~50%

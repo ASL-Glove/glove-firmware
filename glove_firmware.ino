@@ -1,4 +1,5 @@
 #include <Arduino_BMI270_BMM150.h>
+#include <Wire.h>
 #include <ArduinoBLE.h>
 
 // On-glove letter model: inferenceSetup() / inferenceEngine() in glove_inference.cpp.
@@ -44,6 +45,11 @@ void setup() {
         Serial.println("Error: Failed to initialize BMI270 IMU!");
         while (1);
     }
+
+    // Talk to the motion sensor at 400 kHz instead of the default 100 kHz. At 100 kHz one
+    // sensor reading took ~19 ms of the 20 ms we have per sample, so the glove only
+    // reached 40-45 readings a second. At 400 kHz it takes ~10 ms and reaches a full 50.
+    Wire1.setClock(400000);
 
     // --- BLE Init ---
     if (!BLE.begin()) {

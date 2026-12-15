@@ -11,9 +11,9 @@
 #define ACCEL_RANGE_G         4.0f
 #define GYRO_RANGE_DPS        2000.0f
 #define NUM_CLASSES           27
-#define CONFIDENCE_THRESHOLD  0.70f
+#define CONFIDENCE_THRESHOLD  0.95f
 #define AGREEMENT_WINDOWS     3
-#define INFERENCE_EVERY       10
+#define INFERENCE_EVERY       5
 
 // Model input quantization (int8). 1.0 / 0 means "no model exported yet".
 #define INPUT_SCALE           0.00587352f
