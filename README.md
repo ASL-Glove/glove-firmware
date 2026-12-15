@@ -39,8 +39,9 @@ make upload PORT=/dev/cu.usbmodem101     # Linux default in the Makefile is /dev
 ## Using the glove
 
 1. **Power on and calibrate.** The RGB LED shows **blue** (get ready), then **green**
-   (hold your hand OPEN, 3 s), then **red** (make a FIST, 3 s). Two green blinks = OK;
-   three red blinks = a finger barely moved, so the old calibration is kept.
+   (hold your hand OPEN, 3 s), **blue** again (close your hand, 3 s), then **red** (hold
+   the FIST, 3 s). Blinking green = done; blinking red = a finger barely moved, so the
+   old calibration is kept.
 2. **Spell.** Hold a letter for about a second: once the model is confident, the letter
    is sent to the app automatically (`AUTO_COMMIT 1`, the default). Relax your hand
    between two identical letters, or commit manually:

@@ -63,7 +63,7 @@ void setup() {
     analogReadResolution(12);  // raw 0..4095 for training data
     Serial.println("# DATA_COLLECTION_MODE: t_ms,a0,a1,a2,a3,a6,d2,d3,d4,d5,d6,ax,ay,az,gx,gy,gz");
 #else
-    inferenceSetup();  // load the model, then calibrate (LED: blue, green = open, red = fist)
+    inferenceSetup();  // load the model, then calibrate (LED: blue, green = open, blue, red = fist, blink)
 #endif
 }
 

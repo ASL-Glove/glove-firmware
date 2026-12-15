@@ -37,18 +37,22 @@
 #define COMMIT_BUTTON_PIN 7
 #define LONG_PRESS_MS 2000
 
-// 1 = calibrate at power-on (LED: blue = get ready, green = OPEN hand, red = FIST).
+// 1 = calibrate at power-on. LED: blue (get ready) -> green (OPEN hand) -> blue (time to
+//     close your hand) -> red (FIST) -> blinking green (done; blinking red = failed).
 // 0 = use the fixed CALIB_MIN/CALIB_MAX baked in by export.py --calib.
 #define STARTUP_CALIBRATION 1
+// How long each blue "get ready" light lasts. Nothing is recorded while it's blue.
+#define CALIB_READY_MS 3000
 
 // 1 = send letters automatically when the model is confident and stable (no button needed).
 // 0 = only the button / 'b' commit letters (more accurate; use once a button is wired).
 #define AUTO_COMMIT 1
 
-// Pads to treat as never touching. d3's wire was broken during the s8/s9 recordings, so
-// the model learned "d3 = 0" from the new glove; keep it 0 even after the repair.
+// Pads to treat as never touching (true = ignored). Must match `ignore_pads` in the
+// config the model was trained with; asl-ml/export.py prints the line to use here.
+// The current model was trained with every pad working, so none are ignored.
 // Order: d2, d3, d4, d5, d6.
-static const bool IGNORE_PAD[NUM_DIGITAL] = {false, true, false, false, false};
+static const bool IGNORE_PAD[NUM_DIGITAL] = {false, false, false, false, false};
 
 // Print the model's current top guess over serial this many times a second (0 = off).
 #define STATUS_PRINTS_PER_S 5
@@ -132,6 +136,16 @@ static int bestClass(const float probs[NUM_CLASSES], bool skipNone, int exclude 
 }
 
 // --------------------------------------------------------------------------
+// Blink one LED color `times` times (used to show how calibration ended).
+static void blinkLed(bool r, bool g, bool b, int times) {
+    for (int i = 0; i < times; i++) {
+        setLed(r, g, b);
+        delay(200);
+        setLed(false, false, false);
+        delay(200);
+    }
+}
+
 // Calibration: 3 s open hand + 3 s fist, then per-finger 2nd/98th percentiles,
 // the same as asl-ml/collect.py + preprocess.calib_from_frames().
 static void calibrate() {
@@ -140,11 +154,15 @@ static void calibrate() {
     int n = 0;
 
     Serial.println("\n== Calibration: watch the LED ==");
-    Serial.println("  BLUE = get ready (open hand next)");
-    setLed(false, false, true);
-    for (unsigned long t0 = millis(); millis() - t0 < 2000;) BLE.poll();
 
     for (int phase = 0; phase < 2; phase++) {
+        // Blue first, so the hand is already in position when recording starts. Without
+        // this pause, frames from the hand still moving would end up in the calibration.
+        Serial.println(phase == 0 ? "  BLUE = get ready (OPEN hand next)"
+                                  : "  BLUE = close your hand now (FIST next)");
+        setLed(false, false, true);
+        for (unsigned long t0 = millis(); millis() - t0 < CALIB_READY_MS;) BLE.poll();
+
         if (phase == 0) {
             Serial.println("  GREEN = hold your hand OPEN and flat (3 s)");
             setLed(false, true, false);
@@ -171,10 +189,10 @@ static void calibrate() {
     if (!ok) {
         Serial.println("  Calibration looks wrong (a finger barely moved or read ~0).");
         Serial.println("  Keeping the previous calibration. Send 'c' or hold the button 2 s to retry.");
-        for (int i = 0; i < 3; i++) { setLed(true, false, false); delay(150); setLed(false, false, false); delay(150); }
+        blinkLed(true, false, false, 5);  // red blinks = failed
     } else {
         for (int a = 0; a < NUM_ANALOG; a++) { calibMin[a] = newMin[a]; calibMax[a] = newMax[a]; }
-        for (int i = 0; i < 2; i++) { setLed(false, true, false); delay(150); setLed(false, false, false); delay(150); }
+        blinkLed(false, true, false, 5);  // green blinks = done
     }
     Serial.println("  finger    min    max   span");
     for (int a = 0; a < NUM_ANALOG; a++) {

@@ -16,12 +16,12 @@
 #define INFERENCE_EVERY       10
 
 // Model input quantization (int8). 1.0 / 0 means "no model exported yet".
-#define INPUT_SCALE           0.00548824f
-#define INPUT_ZERO_POINT      -55
+#define INPUT_SCALE           0.00587352f
+#define INPUT_ZERO_POINT      -43
 
 // Class index -> character. '-' = none (no sign / transition).
 static const char CLASS_LABELS[NUM_CLASSES + 1] = "-ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 // Default per-channel calibration (raw ADC counts). Replace per wearer.
-static const float CALIB_MIN[NUM_ANALOG] = {1511.0000f, 1595.5000f, 1801.5000f, 2025.5000f, 1558.0000f};
-static const float CALIB_MAX[NUM_ANALOG] = {2461.5000f, 2668.0000f, 2936.5000f, 3013.5000f, 2678.0000f};
+static const float CALIB_MIN[NUM_ANALOG] = {1514.5000f, 1549.0000f, 1716.0000f, 1918.0000f, 1543.0000f};
+static const float CALIB_MAX[NUM_ANALOG] = {2623.0000f, 2642.5000f, 2944.0000f, 3046.0000f, 2714.0000f};
